@@ -1,6 +1,6 @@
-# Shinri Studio — Мод кастомизации для Shinri Hub
+# Shinri Studio
 
-Автономный установщик мода (патчер `resources\app.asar`) для лаунчера **Shinri Hub**. Установщик не содержит сам лаунчер или чьи-либо личные файлы — он аккуратно добавляет модуль **Shinri Studio** поверх вашей установленной копии Shinri Hub и сохраняет резервную копию оригинала.
+Мод кастомизации, живых обоев и твиков для лаунчера **Shinri Hub** с автономным установщиком. Не содержит файлы самого лаунчера и личные данные — аккуратно встраивает **Shinri Studio** в вашу установленную копию Shinri Hub и сохраняет резервную копию оригинала.
 
 ## Основные возможности
 
@@ -32,14 +32,14 @@
 
 ## Установка
 
-1. Скачайте `ShinriHubModInstaller.exe` со страницы [Releases](https://github.com/AnEnc0unter/shinri-hub-mod-installer/releases/latest).
-2. Запустите установщик.
+1. Скачайте `ShinriStudioSetup.exe` со страницы [Releases](https://github.com/AnEnc0unter/shinri-studio/releases/latest).
+2. Запустите файл.
 3. **Обязательно укажите корневую папку установленного Shinri Hub** — ту папку, в которой лежат файл `Shinri Hub.exe` и папка `resources` (например: `C:\Users\<Имя>\AppData\Local\Programs\Shinri Hub` или `D:\shinri\Shinri Hub`). Если установщик нашёл папку автоматически, проверьте путь перед запуском.
 4. Нажмите **«Установить мод»**. Оригинальный `resources\app.asar` будет автоматически сохранён в `resources\app.asar.bak`.
 
 ## Удаление (откат)
 
-Откройте `ShinriHubModInstaller.exe`, укажите ту же корневую папку Shinri Hub и нажмите **«Удалить мод (откат)»** — лаунчер вернётся в исходное состояние из `resources\app.asar.bak`.
+Откройте `ShinriStudioSetup.exe`, укажите ту же корневую папку Shinri Hub и нажмите **«Удалить мод (откат)»** — лаунчер вернётся в исходное состояние из `resources\app.asar.bak`.
 
 ## Сборка из исходников
 
