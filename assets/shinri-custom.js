@@ -10,6 +10,7 @@
     wallpaperId: "__stock__",
     fitMode: "cover",
     autoPauseOnHide: true,
+    unloadOnHide: true,
     pauseOnBlur: false,
     muted: true,
     volume: 30,
@@ -55,6 +56,7 @@
     closeToTray: false,
     gmodLaunchArgs: "",
     gmodHighPriority: false,
+    gmodNetFix: true,
     blockAutoUpdate: true
   };
 
@@ -91,6 +93,10 @@
   let particlesArr = [];
   let gmodSessionStart = null;
   let lastSysStats = { ramUsedPct: 0, ramFreeGB: 0, ramTotalGB: 0, gmodPid: null };
+  let spriteCanvas = null;
+  let spriteKey = "";
+  let lastParticleTs = 0;
+  let mutPending = false;
 
   const sampleCanvas = document.createElement("canvas");
   sampleCanvas.width = 16;
@@ -242,8 +248,15 @@
       applyStaticTheme();
       return;
     }
+    if (!isPlaybackAllowed()) {
+      return;
+    }
     sampleActiveMedia();
-    adaptiveTimer = setInterval(sampleActiveMedia, 450);
+    const img = document.getElementById("sc-image");
+    const isStaticImage = Boolean(img && !img.classList.contains("sc-hidden"));
+    if (!isStaticImage) {
+      adaptiveTimer = setInterval(sampleActiveMedia, 1200);
+    }
   }
 
   function loadCfg() {
@@ -260,7 +273,7 @@
           cfg = { ...DEFAULTS, ...diskCfg };
           saveLocalOnly();
           applyAll();
-          renderDrawer();
+          renderDrawerIfOpen();
         }
       }).catch(() => {});
     }
@@ -376,6 +389,18 @@
     return true;
   }
 
+  function unloadVideoEl(vid) {
+    if (!vid) {
+      return;
+    }
+    vid.pause();
+    if (vid.hasAttribute("src")) {
+      vid.removeAttribute("src");
+      vid.load();
+    }
+    vid.classList.remove("ready");
+  }
+
   function applyMedia() {
     const stage = document.getElementById("sc-stage");
     const vid = document.getElementById("sc-video");
@@ -387,6 +412,8 @@
     const items = Array.isArray(catalog.items) ? catalog.items : [];
     const picked = items.find((x) => x.id === cfg.wallpaperId);
     const useCustomStage = Boolean(cfg.enabled) && cfg.wallpaperId !== "__stock__" && Boolean(picked?.mediaUrl);
+    const canPlay = isPlaybackAllowed();
+    const shouldUnload = Boolean(cfg.unloadOnHide) && (!windowVisible || document.hidden);
 
     document.documentElement.classList.toggle("sc-custom-bg", useCustomStage);
     stage.classList.toggle("sc-hidden", !useCustomStage);
@@ -394,7 +421,7 @@
 
     const stockVid = document.querySelector("video.art-hero");
     if (stockVid) {
-      if (useCustomStage || !isPlaybackAllowed()) {
+      if (useCustomStage || !canPlay) {
         stockVid.pause();
       } else {
         stockVid.play().catch(() => {});
@@ -407,11 +434,11 @@
 
     const soundBtn = document.getElementById("sc-sound-btn");
 
-    if (!useCustomStage) {
-      vid.pause();
-      vid.removeAttribute("src");
-      vid.load();
-      img.removeAttribute("src");
+    if (!useCustomStage || shouldUnload) {
+      unloadVideoEl(vid);
+      if (!useCustomStage && img.hasAttribute("src")) {
+        img.removeAttribute("src");
+      }
       if (soundBtn) {
         soundBtn.classList.remove("active");
       }
@@ -423,7 +450,7 @@
     const src = picked.mediaUrl;
 
     if (mode === "image") {
-      vid.pause();
+      unloadVideoEl(vid);
       vid.classList.add("sc-hidden");
       img.classList.remove("sc-hidden");
       if (img.getAttribute("src") !== src) {
@@ -434,6 +461,9 @@
         img.classList.add("ready");
       }
     } else {
+      if (img.hasAttribute("src")) {
+        img.removeAttribute("src");
+      }
       img.classList.add("sc-hidden");
       vid.classList.remove("sc-hidden");
       if (vid.getAttribute("src") !== src) {
@@ -448,7 +478,7 @@
       if (vid.readyState >= 2) {
         vid.classList.add("ready");
       }
-      if (isPlaybackAllowed()) {
+      if (canPlay) {
         vid.play().catch(() => {});
       } else {
         vid.pause();
@@ -464,7 +494,7 @@
 
   function updateClockDisplay() {
     const el = document.getElementById("sc-clock");
-    if (!el) {
+    if (!el || !windowVisible) {
       return;
     }
     if (cfg.clockPos === "off" || cfg.zenMode) {
@@ -495,6 +525,24 @@
         });
       }
     }
+  }
+
+  function syncBackgroundTimers() {
+    if (clockTimer !== null) {
+      clearInterval(clockTimer);
+      clockTimer = null;
+    }
+    if (sysTimer !== null) {
+      clearInterval(sysTimer);
+      sysTimer = null;
+    }
+    if (!windowVisible) {
+      return;
+    }
+    updateClockDisplay();
+    clockTimer = setInterval(updateClockDisplay, 1000);
+    pollSysStats();
+    sysTimer = setInterval(pollSysStats, 3000);
   }
 
   function formatDuration(sec) {
@@ -551,16 +599,39 @@
     }
   }
 
+  function getParticleSprite(rgb, mode) {
+    const key = `${rgb}|${mode}`;
+    if (spriteCanvas && spriteKey === key) {
+      return spriteCanvas;
+    }
+    if (!spriteCanvas) {
+      spriteCanvas = document.createElement("canvas");
+      spriteCanvas.width = 24;
+      spriteCanvas.height = 24;
+    }
+    spriteKey = key;
+    const sctx = spriteCanvas.getContext("2d");
+    sctx.clearRect(0, 0, 24, 24);
+    const col = mode === "snow" ? "255, 255, 255" : rgb;
+    const g = sctx.createRadialGradient(12, 12, 1, 12, 12, 12);
+    g.addColorStop(0, `rgba(${col}, 1)`);
+    g.addColorStop(0.45, `rgba(${col}, 0.65)`);
+    g.addColorStop(1, `rgba(${col}, 0)`);
+    sctx.fillStyle = g;
+    sctx.fillRect(0, 0, 24, 24);
+    return spriteCanvas;
+  }
+
   function initParticles(canvas) {
-    const count = Math.max(8, Math.round(cfg.particleDensity * 1.1));
+    const count = Math.max(6, Math.round(cfg.particleDensity * 0.9));
     particlesArr = [];
     for (let i = 0; i < count; i++) {
       particlesArr.push({
         x: Math.random() * canvas.width,
         y: Math.random() * canvas.height,
-        r: 1.2 + Math.random() * 3.2,
-        vx: (Math.random() - 0.5) * 0.45,
-        vy: cfg.particles === "embers" ? -(0.35 + Math.random() * 0.9) : (0.25 + Math.random() * 0.7),
+        r: 1.5 + Math.random() * 3.0,
+        vx: (Math.random() - 0.5) * 0.65,
+        vy: cfg.particles === "embers" ? -(0.55 + Math.random() * 1.1) : (0.4 + Math.random() * 0.9),
         phase: Math.random() * Math.PI * 2,
         alpha: 0.25 + Math.random() * 0.55
       });
@@ -578,6 +649,10 @@
         cancelAnimationFrame(particleRaf);
         particleRaf = null;
       }
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+      }
       return;
     }
     canvas.classList.remove("sc-hidden");
@@ -590,49 +665,48 @@
       cancelAnimationFrame(particleRaf);
     }
     const ctx = canvas.getContext("2d");
-    const step = () => {
+    const step = (ts) => {
       if (cfg.particles === "off" || !isPlaybackAllowed()) {
         particleRaf = null;
         return;
       }
+      if (ts - lastParticleTs < 32) {
+        particleRaf = requestAnimationFrame(step);
+        return;
+      }
+      lastParticleTs = ts;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       const rgb = getComputedStyle(document.documentElement).getPropertyValue("--sc-accent-rgb").trim() || "235, 203, 124";
+      const sprite = getParticleSprite(rgb, cfg.particles);
+
       for (const p of particlesArr) {
-        p.phase += 0.02;
+        p.phase += 0.04;
         if (cfg.particles === "sakura") {
-          p.x += p.vx + Math.sin(p.phase) * 0.6;
-          p.y += p.vy * 0.9;
+          p.x += p.vx + Math.sin(p.phase) * 0.9;
+          p.y += p.vy * 1.1;
         } else if (cfg.particles === "dust") {
-          p.x += Math.sin(p.phase * 0.7) * 0.3;
-          p.y += Math.cos(p.phase * 0.5) * 0.25;
+          p.x += Math.sin(p.phase * 0.7) * 0.45;
+          p.y += Math.cos(p.phase * 0.5) * 0.35;
         } else {
-          p.x += p.vx + Math.sin(p.phase) * 0.2;
+          p.x += p.vx + Math.sin(p.phase) * 0.3;
           p.y += p.vy;
         }
-        if (p.y < -10) p.y = canvas.height + 10;
-        if (p.y > canvas.height + 10) p.y = -10;
-        if (p.x < -10) p.x = canvas.width + 10;
-        if (p.x > canvas.width + 10) p.x = -10;
+        if (p.y < -16) p.y = canvas.height + 16;
+        if (p.y > canvas.height + 16) p.y = -16;
+        if (p.x < -16) p.x = canvas.width + 16;
+        if (p.x > canvas.width + 16) p.x = -16;
 
-        ctx.save();
         ctx.globalAlpha = p.alpha;
         if (cfg.particles === "sakura") {
-          ctx.translate(p.x, p.y);
-          ctx.rotate(p.phase);
-          ctx.fillStyle = `rgb(${rgb})`;
-          ctx.beginPath();
-          ctx.ellipse(0, 0, p.r * 1.9, p.r * 0.9, 0, 0, Math.PI * 2);
-          ctx.fill();
+          const w = p.r * 3.6;
+          const h = p.r * 2.0;
+          ctx.drawImage(sprite, p.x - w * 0.5, p.y - h * 0.5, w, h);
         } else {
-          ctx.fillStyle = cfg.particles === "snow" ? "#ffffff" : `rgb(${rgb})`;
-          ctx.shadowColor = `rgba(${rgb}, 0.7)`;
-          ctx.shadowBlur = cfg.particles === "embers" ? 10 : 4;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-          ctx.fill();
+          const sz = p.r * (cfg.particles === "embers" ? 4.4 : 3.2);
+          ctx.drawImage(sprite, p.x - sz * 0.5, p.y - sz * 0.5, sz, sz);
         }
-        ctx.restore();
       }
+      ctx.globalAlpha = 1;
       particleRaf = requestAnimationFrame(step);
     };
     particleRaf = requestAnimationFrame(step);
@@ -658,7 +732,7 @@
     soundBtn.id = "sc-sound-btn";
     soundBtn.type = "button";
     soundBtn.className = "icon-btn no-drag-window sc-top-btn";
-    soundBtn.title = "Звук живых обоев (F10)";
+    soundBtn.title = "Звук живых обоев";
     soundBtn.innerHTML =
       '<svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
       '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>' +
@@ -668,14 +742,14 @@
       cfg.muted = !cfg.muted;
       saveCfg();
       applyMedia();
-      renderDrawer();
+      renderDrawerIfOpen();
     });
 
     const zenBtn = document.createElement("button");
     zenBtn.id = "sc-zen-btn";
     zenBtn.type = "button";
     zenBtn.className = "icon-btn no-drag-window sc-top-btn";
-    zenBtn.title = "Режим Дзен (F9)";
+    zenBtn.title = "Режим Дзен";
     zenBtn.innerHTML =
       '<svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
       '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path>' +
@@ -685,14 +759,14 @@
       cfg.zenMode = !cfg.zenMode;
       saveCfg();
       applyLayoutAndStyleVars();
-      renderDrawer();
+      renderDrawerIfOpen();
     });
 
     const openBtn = document.createElement("button");
     openBtn.id = "sc-open-btn";
     openBtn.type = "button";
     openBtn.className = "icon-btn no-drag-window sc-top-btn";
-    openBtn.title = "Shinri Studio (F11)";
+    openBtn.title = "Shinri Studio";
     openBtn.innerHTML =
       '<svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
       '<circle cx="13.5" cy="6.5" r=".5" fill="currentColor"></circle>' +
@@ -706,6 +780,17 @@
     topbar.insertBefore(soundBtn, settingsBtn);
     topbar.insertBefore(zenBtn, settingsBtn);
     topbar.insertBefore(openBtn, settingsBtn);
+  }
+
+  function isDrawerOpen() {
+    const drawer = document.getElementById("sc-drawer");
+    return Boolean(drawer && drawer.classList.contains("open"));
+  }
+
+  function renderDrawerIfOpen() {
+    if (isDrawerOpen()) {
+      renderDrawer();
+    }
   }
 
   function toggleDrawer(open) {
@@ -723,6 +808,10 @@
     }
     if (next) {
       renderDrawer();
+    } else {
+      drawer.querySelectorAll(".sc-pane").forEach((p) => {
+        p.innerHTML = "";
+      });
     }
   }
 
@@ -796,18 +885,28 @@
       t.classList.toggle("active", t.dataset.tab === activeTab);
     });
     drawer.querySelectorAll(".sc-pane").forEach((p) => {
-      p.classList.toggle("active", p.dataset.pane === activeTab);
+      const isCur = p.dataset.pane === activeTab;
+      p.classList.toggle("active", isCur);
+      if (!isCur) {
+        p.innerHTML = "";
+      }
     });
 
-    const pWall = drawer.querySelector('.sc-pane[data-pane="wallpapers"]');
-    const pTheme = drawer.querySelector('.sc-pane[data-pane="theme"]');
-    const pHud = drawer.querySelector('.sc-pane[data-pane="hud"]');
-    const pTweaks = drawer.querySelector('.sc-pane[data-pane="tweaks"]');
-    const pSys = drawer.querySelector('.sc-pane[data-pane="system"]');
-    if (!pWall || !pTheme || !pHud || !pTweaks || !pSys) {
-      return;
+    if (activeTab === "wallpapers") {
+      renderWallpapersPane(drawer.querySelector('.sc-pane[data-pane="wallpapers"]'));
+    } else if (activeTab === "theme") {
+      renderThemePane(drawer.querySelector('.sc-pane[data-pane="theme"]'));
+    } else if (activeTab === "hud") {
+      renderHudPane(drawer.querySelector('.sc-pane[data-pane="hud"]'));
+    } else if (activeTab === "tweaks") {
+      renderTweaksPane(drawer.querySelector('.sc-pane[data-pane="tweaks"]'));
+    } else if (activeTab === "system") {
+      renderSystemPane(drawer.querySelector('.sc-pane[data-pane="system"]'));
     }
+  }
 
+  function renderWallpapersPane(pWall) {
+    if (!pWall) return;
     pWall.innerHTML = "";
     const secLib = document.createElement("div");
     secLib.className = "sc-sec";
@@ -831,7 +930,7 @@
           saveCfg();
         }
         applyMedia();
-        renderDrawer();
+        renderDrawerIfOpen();
       }
     });
 
@@ -843,7 +942,7 @@
       const res = await window.electron?.invoke("bpe:pickWallpaperFolder");
       if (res && Array.isArray(res.items)) {
         catalog = res;
-        renderDrawer();
+        renderDrawerIfOpen();
         applyMedia();
       }
     });
@@ -864,7 +963,7 @@
       }
       btnSteam.disabled = false;
       btnSteam.textContent = "Steam WE";
-      renderDrawer();
+      renderDrawerIfOpen();
       applyMedia();
     });
 
@@ -914,7 +1013,7 @@
           cfg.fitMode = v;
           saveCfg();
           applyMedia();
-          renderDrawer();
+          renderDrawerIfOpen();
         }
       )
     );
@@ -932,12 +1031,12 @@
           cfg.speed = Number(v);
           saveCfg();
           applyMedia();
-          renderDrawer();
+          renderDrawerIfOpen();
         }
       )
     );
     secPlay.appendChild(
-      makeToggle("Звук обоев (F10)", !cfg.muted, (v) => {
+      makeToggle("Звук обоев", !cfg.muted, (v) => {
         cfg.muted = !v;
         saveCfg();
         applyMedia();
@@ -1026,7 +1125,10 @@
       })
     );
     pWall.appendChild(secPlay);
+  }
 
+  function renderThemePane(pTheme) {
+    if (!pTheme) return;
     pTheme.innerHTML = "";
     const secColor = document.createElement("div");
     secColor.className = "sc-sec";
@@ -1043,7 +1145,7 @@
           cfg.themeMode = v;
           saveCfg();
           syncAdaptiveLoop();
-          renderDrawer();
+          renderDrawerIfOpen();
         }
       )
     );
@@ -1061,7 +1163,7 @@
         cfg.presetId = pr.id;
         saveCfg();
         syncAdaptiveLoop();
-        renderDrawer();
+        renderDrawerIfOpen();
       });
       swatches.appendChild(sw);
     }
@@ -1120,7 +1222,7 @@
           cfg.radiusStyle = v;
           saveCfg();
           applyLayoutAndStyleVars();
-          renderDrawer();
+          renderDrawerIfOpen();
         }
       )
     );
@@ -1136,7 +1238,7 @@
           cfg.fontId = v;
           saveCfg();
           applyLayoutAndStyleVars();
-          renderDrawer();
+          renderDrawerIfOpen();
         }
       )
     );
@@ -1152,7 +1254,7 @@
           cfg.playStyle = v;
           saveCfg();
           applyLayoutAndStyleVars();
-          renderDrawer();
+          renderDrawerIfOpen();
         }
       )
     );
@@ -1175,7 +1277,10 @@
     });
     secGlass.appendChild(lblInp);
     pTheme.appendChild(secGlass);
+  }
 
+  function renderHudPane(pHud) {
+    if (!pHud) return;
     pHud.innerHTML = "";
     const secClock = document.createElement("div");
     secClock.className = "sc-sec";
@@ -1193,7 +1298,7 @@
           cfg.clockPos = v;
           saveCfg();
           applyLayoutAndStyleVars();
-          renderDrawer();
+          renderDrawerIfOpen();
         }
       )
     );
@@ -1237,7 +1342,7 @@
           cfg.particles = v;
           saveCfg();
           syncParticles();
-          renderDrawer();
+          renderDrawerIfOpen();
         }
       )
     );
@@ -1254,7 +1359,7 @@
     secVis.className = "sc-sec";
     secVis.innerHTML = '<div class="sc-sec-title">Элементы интерфейса</div>';
     secVis.appendChild(
-      makeToggle("Режим Дзен (F9)", cfg.zenMode, (v) => {
+      makeToggle("Режим Дзен", cfg.zenMode, (v) => {
         cfg.zenMode = v;
         saveCfg();
         applyLayoutAndStyleVars();
@@ -1321,29 +1426,19 @@
     });
     secVis.appendChild(badgeInp);
     pHud.appendChild(secVis);
+  }
 
+  function renderTweaksPane(pTweaks) {
+    if (!pTweaks) return;
     pTweaks.innerHTML = "";
     const secWin = document.createElement("div");
     secWin.className = "sc-sec";
-    secWin.innerHTML = '<div class="sc-sec-title">Окно и производительность</div>';
+    secWin.innerHTML = '<div class="sc-sec-title">Окно и экономия RAM/GPU</div>';
     secWin.appendChild(
-      makeToggle("Поверх всех окон (Always on Top)", cfg.alwaysOnTop, (v) => {
-        cfg.alwaysOnTop = v;
+      makeToggle("Выгружать видео в трее (экономия ~250 МБ RAM)", cfg.unloadOnHide, (v) => {
+        cfg.unloadOnHide = v;
         saveCfg();
-        applyWindowTweaks();
-      })
-    );
-    secWin.appendChild(
-      makeToggle("Кнопка [×] сворачивает в трей вместо выхода", cfg.closeToTray, (v) => {
-        cfg.closeToTray = v;
-        saveCfg();
-      })
-    );
-    secWin.appendChild(
-      makeSlider("Прозрачность всего окна", cfg.windowOpacity, 55, 100, "%", (v) => {
-        cfg.windowOpacity = v;
-        saveCfg();
-        applyWindowTweaks();
+        applyMedia();
       })
     );
     secWin.appendChild(
@@ -1368,6 +1463,26 @@
         applyLayoutAndStyleVars();
       })
     );
+    secWin.appendChild(
+      makeToggle("Поверх всех окон (Always on Top)", cfg.alwaysOnTop, (v) => {
+        cfg.alwaysOnTop = v;
+        saveCfg();
+        applyWindowTweaks();
+      })
+    );
+    secWin.appendChild(
+      makeToggle("Кнопка [×] сворачивает в трей вместо выхода", cfg.closeToTray, (v) => {
+        cfg.closeToTray = v;
+        saveCfg();
+      })
+    );
+    secWin.appendChild(
+      makeSlider("Прозрачность всего окна", cfg.windowOpacity, 55, 100, "%", (v) => {
+        cfg.windowOpacity = v;
+        saveCfg();
+        applyWindowTweaks();
+      })
+    );
     pTweaks.appendChild(secWin);
 
     const secGame = document.createElement("div");
@@ -1379,6 +1494,30 @@
         saveCfg();
       })
     );
+    secGame.appendChild(
+      makeToggle("Сетевой фикс UDP (MTU 1200, rate, timeout)", cfg.gmodNetFix, (v) => {
+        cfg.gmodNetFix = v;
+        saveCfg();
+      })
+    );
+    const netDiagEl = document.createElement("div");
+    netDiagEl.className = "sc-hint";
+    netDiagEl.textContent = "Проверка сетевых интерфейсов…";
+    secGame.appendChild(netDiagEl);
+    window.electron?.invoke("bpe:getNetDiag").then((diag) => {
+      if (!netDiagEl.isConnected || !diag) return;
+      if (diag.vpn?.length) {
+        netDiagEl.textContent = `VPN/TUN: ${diag.vpn[0]}. Для защиты от 0 пинга и фриза добавь shinri-trial.exe и 185.71.66.0/24, 186.246.32.0/24 в direct.`;
+        netDiagEl.style.color = "#f59e0b";
+      } else if (diag.virtualNics?.length) {
+        netDiagEl.textContent = `Виртуальный адаптер: ${diag.virtualNics[0]} может перехватывать IP игры.`;
+        netDiagEl.style.color = "#f59e0b";
+      } else {
+        netDiagEl.textContent = `Сеть: ${diag.lan?.[0] || "прямой канал"} (без VPN/TUN).`;
+      }
+    }).catch(() => {
+      netDiagEl.textContent = "Диагностика сети недоступна.";
+    });
     const argsInp = document.createElement("input");
     argsInp.type = "text";
     argsInp.className = "sc-search";
@@ -1408,17 +1547,20 @@
         }
         cfg.gmodLaunchArgs = parts.join(" ");
         saveCfg();
-        renderDrawer();
+        renderDrawerIfOpen();
       });
       argChips.appendChild(btn);
     }
     secGame.appendChild(argChips);
     const hint = document.createElement("div");
     hint.className = "sc-hint";
-    hint.textContent = "Горячие клавиши: F9 — Дзен, F10 — звук обоев, F11 — открыть Shinri Studio.";
+    hint.textContent = "Все настройки сохраняются автоматически в %APPDATA%\\st-hub.";
     secGame.appendChild(hint);
     pTweaks.appendChild(secGame);
+  }
 
+  function renderSystemPane(pSys) {
+    if (!pSys) return;
     pSys.innerHTML = "";
     const secSys = document.createElement("div");
     secSys.className = "sc-sec";
@@ -1444,10 +1586,22 @@
     btnLogs.textContent = "Логи";
     btnLogs.addEventListener("click", () => window.electron?.invoke("openLogsFolder").catch(() => {}));
 
+    const btnTrim = document.createElement("button");
+    btnTrim.type = "button";
+    btnTrim.className = "sc-mini-btn ghost";
+    btnTrim.textContent = "Очистить кэш";
+    btnTrim.addEventListener("click", async () => {
+      await window.electron?.invoke("bpe:trimMemory").catch(() => {});
+      btnTrim.textContent = "Очищено";
+      setTimeout(() => {
+        btnTrim.textContent = "Очистить кэш";
+      }, 1500);
+    });
+
     const btnUpd = document.createElement("button");
     btnUpd.type = "button";
     btnUpd.className = "sc-mini-btn";
-    btnUpd.textContent = "Проверить апдейт";
+    btnUpd.textContent = "Апдейт хаба";
     btnUpd.addEventListener("click", async () => {
       btnUpd.disabled = true;
       btnUpd.textContent = "Проверка…";
@@ -1459,12 +1613,13 @@
       }
       setTimeout(() => {
         btnUpd.disabled = false;
-        btnUpd.textContent = "Проверить апдейт";
+        btnUpd.textContent = "Апдейт хаба";
       }, 2000);
     });
 
     utilRow.appendChild(btnHost);
     utilRow.appendChild(btnLogs);
+    utilRow.appendChild(btnTrim);
     utilRow.appendChild(btnUpd);
     secSys.appendChild(utilRow);
 
@@ -1498,7 +1653,7 @@
           cfg = { ...DEFAULTS, ...parsed };
           saveCfg();
           applyAll();
-          renderDrawer();
+          renderDrawerIfOpen();
         }
       } catch {
       }
@@ -1512,7 +1667,7 @@
       cfg = { ...DEFAULTS };
       saveCfg();
       applyAll();
-      renderDrawer();
+      renderDrawerIfOpen();
     });
 
     actRow.appendChild(btnCopy);
@@ -1551,12 +1706,14 @@
     for (const item of filtered) {
       const card = document.createElement("button");
       card.type = "button";
+      card.dataset.id = item.id;
       card.className = "sc-card" + (cfg.wallpaperId === item.id ? " active" : "");
 
       if (item.thumbUrl) {
         const img = document.createElement("img");
         img.src = item.thumbUrl;
         img.loading = "lazy";
+        img.decoding = "async";
         img.alt = item.title;
         card.appendChild(img);
       }
@@ -1594,7 +1751,7 @@
               saveCfg();
               applyMedia();
             }
-            renderDrawer();
+            renderDrawerIfOpen();
           }
         });
         card.appendChild(rm);
@@ -1605,7 +1762,9 @@
         cfg.wallpaperId = item.id;
         saveCfg();
         applyMedia();
-        renderDrawer();
+        grid.querySelectorAll(".sc-card").forEach((c) => {
+          c.classList.toggle("active", c.dataset.id === item.id);
+        });
       });
 
       grid.appendChild(card);
@@ -1627,7 +1786,7 @@
       stage.id = "sc-stage";
       stage.innerHTML =
         '<div id="sc-media-wrap">' +
-        '<video id="sc-video" autoplay loop muted playsinline preload="auto" disablepictureinpicture crossorigin="anonymous"></video>' +
+        '<video id="sc-video" autoplay loop muted playsinline preload="metadata" disablepictureinpicture crossorigin="anonymous"></video>' +
         '<img id="sc-image" class="sc-hidden" alt="" crossorigin="anonymous">' +
         "</div>" +
         '<div id="sc-dim"></div>' +
@@ -1647,6 +1806,7 @@
       img.addEventListener("load", () => {
         img.classList.add("ready");
         sampleActiveMedia();
+        syncAdaptiveLoop();
       });
     }
 
@@ -1720,13 +1880,20 @@
     ensureTopbarButtons();
 
     const obs = new MutationObserver(() => {
-      ensureTopbarButtons();
-      syncPlayButtonText();
+      if (mutPending) {
+        return;
+      }
+      mutPending = true;
+      queueMicrotask(() => {
+        mutPending = false;
+        ensureTopbarButtons();
+        syncPlayButtonText();
+      });
     });
     obs.observe(document.getElementById("root"), { childList: true, subtree: true });
 
     hub.addEventListener("mousemove", (e) => {
-      if (!cfg.parallax || !cfg.enabled || cfg.wallpaperId === "__stock__") {
+      if (!cfg.parallax || !cfg.enabled || cfg.wallpaperId === "__stock__" || !windowVisible) {
         return;
       }
       const wrap = document.getElementById("sc-media-wrap");
@@ -1746,31 +1913,7 @@
       cfg.zenMode = !cfg.zenMode;
       saveCfg();
       applyLayoutAndStyleVars();
-      renderDrawer();
-    });
-
-    window.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") {
-        const drawer = document.getElementById("sc-drawer");
-        if (drawer && drawer.classList.contains("open")) {
-          toggleDrawer(false);
-        }
-      } else if (e.key === "F9") {
-        e.preventDefault();
-        cfg.zenMode = !cfg.zenMode;
-        saveCfg();
-        applyLayoutAndStyleVars();
-        renderDrawer();
-      } else if (e.key === "F10") {
-        e.preventDefault();
-        cfg.muted = !cfg.muted;
-        saveCfg();
-        applyMedia();
-        renderDrawer();
-      } else if (e.key === "F11") {
-        e.preventDefault();
-        toggleDrawer();
-      }
+      renderDrawerIfOpen();
     });
 
     window.addEventListener("focus", () => {
@@ -1790,12 +1933,13 @@
         windowVisible = Boolean(vis);
         applyMedia();
         syncParticles();
-        pollSysStats();
+        syncBackgroundTimers();
       });
       window.electron.invoke("isHubWindowVisible").then((vis) => {
         windowVisible = Boolean(vis);
         applyMedia();
         syncParticles();
+        syncBackgroundTimers();
       }).catch(() => {});
     }
 
@@ -1804,24 +1948,14 @@
       syncParticles();
     });
 
-    if (clockTimer !== null) {
-      clearInterval(clockTimer);
-    }
-    clockTimer = setInterval(updateClockDisplay, 1000);
-
-    if (sysTimer !== null) {
-      clearInterval(sysTimer);
-    }
-    sysTimer = setInterval(pollSysStats, 2500);
-    pollSysStats();
-
+    syncBackgroundTimers();
     applyAll();
     if (window.electron?.invoke) {
       window.electron.invoke("bpe:getCatalog").then((res) => {
         if (res && Array.isArray(res.items)) {
           catalog = res;
           applyMedia();
-          renderDrawer();
+          renderDrawerIfOpen();
         }
       }).catch(() => {});
     }

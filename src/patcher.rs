@@ -15,6 +15,7 @@ const MAIN_IPC_TARGET: &str = "d.ipcMain.handle(`stApiGet`,(e,t)=>Yi(t))";
 const MAIN_READY_TARGET: &str = "d.app.whenReady().then(async()=>{";
 const MAIN_CLOSE_TARGET: &str = "d.ipcMain.on(`window-control`,(e,t)=>{switch(t){case`close`:pi({restoreAfterGame:!0});break;case`minimize`:H?.hide();break}})";
 const MAIN_SPAWN_TARGET: &str = "let r=(0,v.spawn)(t.stubPath,t.args,{cwd:t.hostDir,env:t.env,detached:!0,stdio:`ignore`,windowsHide:!1});";
+const MAIN_HIDE_TARGET: &str = "H.on(`hide`,()=>{H?.webContents.send(`hubWindowVisible`,!1)})";
 
 const HTML_HEAD_TARGET: &str = "</head>";
 const HTML_HEAD_PATCH: &str = r#"  <link rel="stylesheet" href="./shinri-custom.css">
@@ -46,7 +47,7 @@ function scStartMediaServer(){
         let fp=u.searchParams.get("p")||"";
         if(!fp||!(0,p.existsSync)(fp)||!scIsMedia(fp)){res.writeHead(404);res.end();return}
         let st=(0,p.statSync)(fp),total=st.size,mime=scMime(fp),range=req.headers.range;
-        let base={"Content-Type":mime,"Accept-Ranges":"bytes","Access-Control-Allow-Origin":"*","Cache-Control":"no-cache"};
+        let base={"Content-Type":mime,"Accept-Ranges":"bytes","Access-Control-Allow-Origin":"*","Cache-Control":scIsImage(fp)?"public, max-age=3600":"no-store"};
         if(range){
           let mt=/bytes=(\d*)-(\d*)/.exec(range);
           if(mt){
@@ -137,11 +138,13 @@ function scDetectSteamWorkshop(){
 
 const MAIN_RI_PATCH: &str = "function Ri(){let e=scReadConfig();if(e&&e.blockAutoUpdate!==!1)return;d.app.isPackaged&&(Mi(),Ni(),setInterval(()=>{Ni()},ji))}";
 
-const MAIN_IPC_PATCH: &str = r#",d.ipcMain.handle("bpe:getCatalog",async()=>{await scStartMediaServer();return scBuildCatalog()}),d.ipcMain.handle("bpe:pickCustomMedia",async()=>{await scStartMediaServer();if(!H)return null;let res=await d.dialog.showOpenDialog(H,{title:"Выбор обоев",properties:["openFile"],filters:[{name:"Видео и изображения",extensions:["mp4","webm","mkv","mov","m4v","png","jpg","jpeg","webp","gif"]}]});if(!res||res.canceled||!res.filePaths[0])return null;let fp=res.filePaths[0],lib=scReadLib(),id="custom:"+Date.now(),title=(0,m.basename)(fp,(0,m.extname)(fp));lib.items=Array.isArray(lib.items)?lib.items.filter(x=>x.path!==fp):[];lib.items.unshift({id,title,path:fp});scWriteLib(lib);return{addedId:id,catalog:scBuildCatalog()}}),d.ipcMain.handle("bpe:pickWallpaperFolder",async()=>{await scStartMediaServer();if(!H)return scBuildCatalog();let res=await d.dialog.showOpenDialog(H,{title:"Выбор папки с обоями или Wallpaper Engine (431960)",properties:["openDirectory"]});if(!res||res.canceled||!res.filePaths[0])return scBuildCatalog();let lib=scReadLib();lib.folder=res.filePaths[0];scWriteLib(lib);return scBuildCatalog()}),d.ipcMain.handle("bpe:scanSteamWE",async()=>{await scStartMediaServer();let ws=scDetectSteamWorkshop();if(ws){let lib=scReadLib();lib.folder=ws;scWriteLib(lib)}return scBuildCatalog()}),d.ipcMain.handle("bpe:removeCustomItem",async(e,id)=>{await scStartMediaServer();let lib=scReadLib();lib.items=Array.isArray(lib.items)?lib.items.filter(x=>x.id!==id):[];scWriteLib(lib);return scBuildCatalog()}),d.ipcMain.handle("bpe:getCustomConfig",()=>scReadConfig()),d.ipcMain.handle("bpe:setCustomConfig",(e,t)=>{if(!t||typeof t!="object")return!1;return scWriteConfig(t)}),d.ipcMain.handle("bpe:applyWindowTweaks",(e,t)=>{if(!H||!t||typeof t!="object")return!1;try{H.setAlwaysOnTop(Boolean(t.alwaysOnTop));let op=Math.max(0.45,Math.min(1,(Number(t.windowOpacity)||100)/100));H.setOpacity(op);return!0}catch{return!1}}),d.ipcMain.handle("bpe:getSysStats",()=>{let tot=x.totalmem(),free=x.freemem(),pct=tot>0?Math.round(((tot-free)/tot)*100):0;return{ramUsedPct:pct,ramFreeGB:+(free/1073741824).toFixed(1),ramTotalGB:+(tot/1073741824).toFixed(1),gmodPid:ai.getPid()??null}}),d.ipcMain.handle("bpe:checkHubUpdateNow",async()=>{Mi();return await Ni()})"#;
+const MAIN_IPC_PATCH: &str = r#",d.ipcMain.handle("bpe:getCatalog",async()=>{await scStartMediaServer();return scBuildCatalog()}),d.ipcMain.handle("bpe:pickCustomMedia",async()=>{await scStartMediaServer();if(!H)return null;let res=await d.dialog.showOpenDialog(H,{title:"Выбор обоев",properties:["openFile"],filters:[{name:"Видео и изображения",extensions:["mp4","webm","mkv","mov","m4v","png","jpg","jpeg","webp","gif"]}]});if(!res||res.canceled||!res.filePaths[0])return null;let fp=res.filePaths[0],lib=scReadLib(),id="custom:"+Date.now(),title=(0,m.basename)(fp,(0,m.extname)(fp));lib.items=Array.isArray(lib.items)?lib.items.filter(x=>x.path!==fp):[];lib.items.unshift({id,title,path:fp});scWriteLib(lib);return{addedId:id,catalog:scBuildCatalog()}}),d.ipcMain.handle("bpe:pickWallpaperFolder",async()=>{await scStartMediaServer();if(!H)return scBuildCatalog();let res=await d.dialog.showOpenDialog(H,{title:"Выбор папки с обоями или Wallpaper Engine (431960)",properties:["openDirectory"]});if(!res||res.canceled||!res.filePaths[0])return scBuildCatalog();let lib=scReadLib();lib.folder=res.filePaths[0];scWriteLib(lib);return scBuildCatalog()}),d.ipcMain.handle("bpe:scanSteamWE",async()=>{await scStartMediaServer();let ws=scDetectSteamWorkshop();if(ws){let lib=scReadLib();lib.folder=ws;scWriteLib(lib)}return scBuildCatalog()}),d.ipcMain.handle("bpe:removeCustomItem",async(e,id)=>{await scStartMediaServer();let lib=scReadLib();lib.items=Array.isArray(lib.items)?lib.items.filter(x=>x.id!==id):[];scWriteLib(lib);return scBuildCatalog()}),d.ipcMain.handle("bpe:getCustomConfig",()=>scReadConfig()),d.ipcMain.handle("bpe:setCustomConfig",(e,t)=>{if(!t||typeof t!="object")return!1;return scWriteConfig(t)}),d.ipcMain.handle("bpe:applyWindowTweaks",(e,t)=>{if(!H||!t||typeof t!="object")return!1;try{H.setAlwaysOnTop(Boolean(t.alwaysOnTop));let op=Math.max(0.45,Math.min(1,(Number(t.windowOpacity)||100)/100));H.setOpacity(op);return!0}catch{return!1}}),d.ipcMain.handle("bpe:getSysStats",()=>{let tot=x.totalmem(),free=x.freemem(),pct=tot>0?Math.round(((tot-free)/tot)*100):0;return{ramUsedPct:pct,ramFreeGB:+(free/1073741824).toFixed(1),ramTotalGB:+(tot/1073741824).toFixed(1),gmodPid:ai.getPid()??null}}),d.ipcMain.handle("bpe:checkHubUpdateNow",async()=>{Mi();return await Ni()}),d.ipcMain.handle("bpe:trimMemory",async()=>{try{if(H){await H.webContents.session.clearCache();H.webContents.setBackgroundThrottling(!0)}return!0}catch{return!1}}),d.ipcMain.handle("bpe:getNetDiag",()=>{let ifaces=x.networkInterfaces(),vpn=[],virtualNics=[],lan=[];for(let[name,addrs]of Object.entries(ifaces)){let lo=name.toLowerCase();for(let a of addrs||[]){if(a.family!=="IPv4"||a.internal)continue;let item=`${name} (${a.address})`;if(/happ|xray|tun|tap|wintun|wireguard|vpn|warp/.test(lo)||a.address.startsWith("172.18.")||a.address.startsWith("172.19."))vpn.push(item);else if(/virtualbox|vmware|hyper-v|vethernet/.test(lo)||a.address.startsWith("169.254."))virtualNics.push(item);else lan.push(item)}}return{vpn,virtualNics,lan}}),d.app.commandLine.appendSwitch("js-flags","--max-old-space-size=256"),d.app.commandLine.appendSwitch("renderer-process-limit","1")"#;
+
+const MAIN_HIDE_PATCH: &str = r#"H.on(`hide`,()=>{H?.webContents.send(`hubWindowVisible`,!1),H?.webContents.setBackgroundThrottling(!0),H?.webContents.session.clearCache().catch(()=>{})})"#;
 
 const MAIN_CLOSE_PATCH: &str = r#"d.ipcMain.on(`window-control`,(e,t)=>{switch(t){case`close`:{if(scReadConfig().closeToTray){H?.hide();break}pi({restoreAfterGame:!0});break}case`minimize`:H?.hide();break}})"#;
 
-const MAIN_SPAWN_PATCH: &str = r#"let scCfg=scReadConfig(),scExtra=typeof scCfg.gmodLaunchArgs=="string"?scCfg.gmodLaunchArgs.trim().split(/\s+/).filter(Boolean):[],r=(0,v.spawn)(t.stubPath,scExtra.length?[...t.args,...scExtra]:t.args,{cwd:t.hostDir,env:t.env,detached:!0,stdio:`ignore`,windowsHide:!1});if(scCfg.gmodHighPriority&&r.pid){try{v.execFile("powershell.exe",["-NoProfile","-Command",`(Get-Process -Id ${r.pid} -ErrorAction SilentlyContinue).PriorityClass = 'High'`],{windowsHide:!0},()=>{})}catch{}}"#;
+const MAIN_SPAWN_PATCH: &str = r#"let scCfg=scReadConfig(),scNet=scCfg.gmodNetFix!==!1?["+rate","786432","+cl_cmdrate","66","+cl_updaterate","66","+net_maxroutable","1200","+net_splitpacket_maxrate","1048576","+cl_resend","2","+cl_timeout","60"]:[],scExtra=[...scNet,...(typeof scCfg.gmodLaunchArgs=="string"?scCfg.gmodLaunchArgs.trim().split(/\s+/).filter(Boolean):[])],r=(0,v.spawn)(t.stubPath,scExtra.length?[...t.args,...scExtra]:t.args,{cwd:t.hostDir,env:t.env,detached:!0,stdio:`ignore`,windowsHide:!1});if(scCfg.gmodHighPriority&&r.pid){try{v.execFile("powershell.exe",["-NoProfile","-Command",`(Get-Process -Id ${r.pid} -ErrorAction SilentlyContinue).PriorityClass = 'High'`],{windowsHide:!0},()=>{})}catch{}}"#;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TargetKind {
@@ -346,6 +349,7 @@ fn install_mod_inner(
         || !main_code.contains(MAIN_READY_TARGET)
         || !main_code.contains(MAIN_CLOSE_TARGET)
         || !main_code.contains(MAIN_SPAWN_TARGET)
+        || !main_code.contains(MAIN_HIDE_TARGET)
     {
         return Err("Версия Shinri Hub несовместима с патчем (не найдены якоря в index.cjs).".to_string());
     }
@@ -369,6 +373,7 @@ fn install_mod_inner(
     );
     main_code = main_code.replacen(MAIN_CLOSE_TARGET, MAIN_CLOSE_PATCH, 1);
     main_code = main_code.replacen(MAIN_SPAWN_TARGET, MAIN_SPAWN_PATCH, 1);
+    main_code = main_code.replacen(MAIN_HIDE_TARGET, MAIN_HIDE_PATCH, 1);
 
     html_code = html_code.replacen(HTML_HEAD_TARGET, HTML_HEAD_PATCH, 1);
 
@@ -430,11 +435,14 @@ fn uninstall_mod_inner(
 
 fn clear_mod_userdata(log: &mut Vec<String>) {
     if let Ok(appdata) = std::env::var("APPDATA") {
-        let dir = PathBuf::from(appdata).join("Shinri Trial");
-        for name in ["shinri-custom.json", "shinri-studio-library.json"] {
-            let p = dir.join(name);
-            if p.is_file() && fs::remove_file(&p).is_ok() {
-                log.push(format!("Очищен прошлый профиль настроек мода: {name}"));
+        let base = PathBuf::from(appdata);
+        for sub in ["st-hub", "Shinri Trial"] {
+            let dir = base.join(sub);
+            for name in ["shinri-custom.json", "shinri-studio-library.json"] {
+                let p = dir.join(name);
+                if p.is_file() && fs::remove_file(&p).is_ok() {
+                    log.push(format!("Очищен прошлый профиль настроек мода ({sub}): {name}"));
+                }
             }
         }
     }
@@ -488,7 +496,9 @@ mod tests {
         assert!(main_js.contains("bpe:scanSteamWE"));
         assert!(main_js.contains("bpe:applyWindowTweaks"));
         assert!(main_js.contains("bpe:getSysStats"));
+        assert!(main_js.contains("bpe:getNetDiag"));
         assert!(main_js.contains("gmodLaunchArgs"));
+        assert!(main_js.contains("gmodNetFix"));
         assert!(main_js.contains("closeToTray"));
         assert!(!main_js.contains("monika-newtab"));
 
