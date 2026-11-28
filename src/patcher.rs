@@ -15,9 +15,8 @@ const HTML_HEAD_PATCH: &str = r#"  <link rel="stylesheet" href="./shinri-custom.
   <script defer src="./shinri-custom.js"></script>
 </head>"#;
 
-const MAIN_HELPERS: &str = r#"
-const scE=require("electron"),scFs=require("fs"),scPath=require("path"),scOs=require("os"),scCp=require("child_process"),scUrl=require("node:url");
-let scMediaPort=0,scMediaServer=null;
+const MAIN_HELPERS: &str = r#"var scE=require("electron"),scFs=require("fs"),scPath=require("path"),scOs=require("os"),scCp=require("child_process"),scUrl=require("node:url");
+var scMediaPort=0,scMediaServer=null;
 function scConfigPath(){return scPath.join(scE.app.getPath("userData"),"shinri-custom.json")}
 function scLibPath(){return scPath.join(scE.app.getPath("userData"),"shinri-studio-library.json")}
 function scReadJson(fp,fb){try{if(scFs.existsSync(fp))return JSON.parse(scFs.readFileSync(fp,"utf8"))}catch{}return fb}
@@ -341,9 +340,7 @@ fn patch_dynamic_main(mut main_code: String) -> Result<String, String> {
     main_code.insert_str(after_stmt, &format!("scBoostPid({pid_var}?.pid);"));
     main_code.replace_range(args_start..args_end, &format!("scApplyArgs({orig_args})"));
 
-    main_code.push('\n');
-    main_code.push_str(MAIN_HELPERS);
-    Ok(main_code)
+    Ok(format!("{MAIN_HELPERS}\n{main_code}"))
 }
 
 pub fn detect_hub_roots() -> Vec<PathBuf> {
