@@ -161,7 +161,7 @@
   }
 
   function sampleActiveMedia() {
-    if (cfg.themeMode !== "adaptive" || !sampleCtx || !windowVisible || document.hidden) {
+    if (cfg.themeMode !== "adaptive" || cfg.fastRender || !sampleCtx || !windowVisible || document.hidden) {
       return;
     }
     const vid = document.getElementById("sc-video");
@@ -170,12 +170,12 @@
     let source = null;
 
     if (cfg.enabled && cfg.wallpaperId !== "__stock__") {
-      if (vid && !vid.classList.contains("sc-hidden") && vid.readyState >= 2 && vid.videoWidth > 0) {
+      if (vid && !vid.classList.contains("sc-hidden") && vid.readyState >= 2 && vid.videoWidth > 0 && vid.videoWidth <= 2560) {
         source = vid;
       } else if (img && !img.classList.contains("sc-hidden") && img.complete && img.naturalWidth > 0) {
         source = img;
       }
-    } else if (stockVid && stockVid.readyState >= 2 && stockVid.videoWidth > 0) {
+    } else if (stockVid && stockVid.readyState >= 2 && stockVid.videoWidth > 0 && stockVid.videoWidth <= 2560) {
       source = stockVid;
     }
 
@@ -1678,13 +1678,17 @@
   }
 
   function renderWallpaperCards(grid) {
+    grid.querySelectorAll("img").forEach((im) => {
+      im.removeAttribute("src");
+    });
     grid.innerHTML = "";
     const q = searchQuery.trim().toLowerCase();
+    const stockThumb = document.querySelector("video.art-hero")?.getAttribute("poster") || "";
     const list = [
       {
         id: "__stock__",
         title: "Стандарт Horisont",
-        thumbUrl: "./background-Bd5Lor2N.jpg",
+        thumbUrl: stockThumb,
         badge: "STOCK",
         sub: "Встроенные обои"
       }
