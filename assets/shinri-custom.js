@@ -894,13 +894,11 @@
 
     if (activeTab === "wallpapers") {
       renderWallpapersPane(drawer.querySelector('.sc-pane[data-pane="wallpapers"]'));
-    } else if (activeTab === "theme") {
-      renderThemePane(drawer.querySelector('.sc-pane[data-pane="theme"]'));
-    } else if (activeTab === "hud") {
-      renderHudPane(drawer.querySelector('.sc-pane[data-pane="hud"]'));
-    } else if (activeTab === "tweaks") {
-      renderTweaksPane(drawer.querySelector('.sc-pane[data-pane="tweaks"]'));
+    } else if (activeTab === "view") {
+      renderThemePane(drawer.querySelector('.sc-pane[data-pane="view"]'));
+      renderHudPane(drawer.querySelector('.sc-pane[data-pane="view"]'));
     } else if (activeTab === "system") {
+      renderTweaksPane(drawer.querySelector('.sc-pane[data-pane="system"]'));
       renderSystemPane(drawer.querySelector('.sc-pane[data-pane="system"]'));
     }
   }
@@ -1018,24 +1016,6 @@
       )
     );
     secPlay.appendChild(
-      makePills(
-        [
-          { value: 0.5, label: "0.5x" },
-          { value: 0.75, label: "0.75x" },
-          { value: 1, label: "1x" },
-          { value: 1.25, label: "1.25x" },
-          { value: 1.5, label: "1.5x" }
-        ],
-        cfg.speed,
-        (v) => {
-          cfg.speed = Number(v);
-          saveCfg();
-          applyMedia();
-          renderDrawerIfOpen();
-        }
-      )
-    );
-    secPlay.appendChild(
       makeToggle("Звук обоев", !cfg.muted, (v) => {
         cfg.muted = !v;
         saveCfg();
@@ -1047,14 +1027,6 @@
         cfg.volume = v;
         cfg.muted = v === 0;
         saveCfg();
-        applyMedia();
-      })
-    );
-    secPlay.appendChild(
-      makeToggle("Отразить по горизонтали", cfg.mirrorBg, (v) => {
-        cfg.mirrorBg = v;
-        saveCfg();
-        applyLayoutAndStyleVars();
         applyMedia();
       })
     );
@@ -1071,57 +1043,6 @@
         saveCfg();
         applyLayoutAndStyleVars();
         applyMedia();
-      })
-    );
-    secPlay.appendChild(
-      makeSlider("Виньетка", cfg.vignette, 0, 100, "%", (v) => {
-        cfg.vignette = v;
-        saveCfg();
-        applyLayoutAndStyleVars();
-      })
-    );
-    secPlay.appendChild(
-      makeSlider("Яркость", cfg.brightness, 50, 160, "%", (v) => {
-        cfg.brightness = v;
-        saveCfg();
-        applyLayoutAndStyleVars();
-        applyMedia();
-      })
-    );
-    secPlay.appendChild(
-      makeSlider("Контраст", cfg.contrast, 60, 160, "%", (v) => {
-        cfg.contrast = v;
-        saveCfg();
-        applyLayoutAndStyleVars();
-        applyMedia();
-      })
-    );
-    secPlay.appendChild(
-      makeSlider("Насыщенность", cfg.saturate, 0, 200, "%", (v) => {
-        cfg.saturate = v;
-        saveCfg();
-        applyLayoutAndStyleVars();
-        applyMedia();
-      })
-    );
-    secPlay.appendChild(
-      makeSlider("Сдвиг оттенка", cfg.hueRotate, 0, 360, "°", (v) => {
-        cfg.hueRotate = v;
-        saveCfg();
-        applyLayoutAndStyleVars();
-        applyMedia();
-      })
-    );
-    secPlay.appendChild(
-      makeSlider("Параллакс от мыши", cfg.parallax, 0, 28, "px", (v) => {
-        cfg.parallax = v;
-        if (!v) {
-          const wrap = document.getElementById("sc-media-wrap");
-          if (wrap) {
-            wrap.style.transform = "none";
-          }
-        }
-        saveCfg();
       })
     );
     pWall.appendChild(secPlay);
@@ -1188,43 +1109,13 @@
 
     const secGlass = document.createElement("div");
     secGlass.className = "sc-sec";
-    secGlass.innerHTML = '<div class="sc-sec-title">Стекло, шрифт и кнопка</div>';
+    secGlass.innerHTML = '<div class="sc-sec-title">Панели и шрифт</div>';
     secGlass.appendChild(
       makeSlider("Непрозрачность панелей", cfg.uiAlpha, 15, 95, "%", (v) => {
         cfg.uiAlpha = v;
         saveCfg();
         applyLayoutAndStyleVars();
       })
-    );
-    secGlass.appendChild(
-      makeSlider("Блюр стекла", cfg.uiBlur, 0, 24, "px", (v) => {
-        cfg.uiBlur = v;
-        saveCfg();
-        applyLayoutAndStyleVars();
-      })
-    );
-    secGlass.appendChild(
-      makeSlider("Свечение интерфейса", cfg.glowIntensity, 0, 100, "%", (v) => {
-        cfg.glowIntensity = v;
-        saveCfg();
-        applyLayoutAndStyleVars();
-      })
-    );
-    secGlass.appendChild(
-      makePills(
-        [
-          { value: "sharp", label: "Острое 6px" },
-          { value: "default", label: "Стандарт" },
-          { value: "soft", label: "Мягкое 18px" }
-        ],
-        cfg.radiusStyle,
-        (v) => {
-          cfg.radiusStyle = v;
-          saveCfg();
-          applyLayoutAndStyleVars();
-          renderDrawerIfOpen();
-        }
-      )
     );
     secGlass.appendChild(
       makePills(
@@ -1242,46 +1133,11 @@
         }
       )
     );
-    secGlass.appendChild(
-      makePills(
-        [
-          { value: "solid", label: "Кнопка: Заливка" },
-          { value: "neon", label: "Неон-стекло" },
-          { value: "gradient", label: "Градиент" }
-        ],
-        cfg.playStyle,
-        (v) => {
-          cfg.playStyle = v;
-          saveCfg();
-          applyLayoutAndStyleVars();
-          renderDrawerIfOpen();
-        }
-      )
-    );
-    secGlass.appendChild(
-      makeToggle("Пульсация кнопки «Играть»", cfg.playPulse, (v) => {
-        cfg.playPulse = v;
-        saveCfg();
-        applyLayoutAndStyleVars();
-      })
-    );
-    const lblInp = document.createElement("input");
-    lblInp.type = "text";
-    lblInp.className = "sc-search";
-    lblInp.placeholder = "Свой текст кнопки «Играть» (пусто = стандарт)…";
-    lblInp.value = cfg.playLabel || "";
-    lblInp.addEventListener("input", () => {
-      cfg.playLabel = lblInp.value;
-      saveCfg();
-      syncPlayButtonText();
-    });
-    secGlass.appendChild(lblInp);
     pTheme.appendChild(secGlass);
   }
 
   function renderHudPane(pHud) {
     if (!pHud) return;
-    pHud.innerHTML = "";
     const secClock = document.createElement("div");
     secClock.className = "sc-sec";
     secClock.innerHTML = '<div class="sc-sec-title">Виджет часов</div>';
@@ -1380,13 +1236,6 @@
       })
     );
     secVis.appendChild(
-      makeSlider("Размер логотипа", cfg.brandScale, 60, 140, "%", (v) => {
-        cfg.brandScale = v;
-        saveCfg();
-        applyLayoutAndStyleVars();
-      })
-    );
-    secVis.appendChild(
       makeToggle("Счётчик онлайна", cfg.showOnline, (v) => {
         cfg.showOnline = v;
         saveCfg();
@@ -1407,24 +1256,6 @@
         applyLayoutAndStyleVars();
       })
     );
-    secVis.appendChild(
-      makeToggle("Тонкая рамка окна", cfg.showFrame, (v) => {
-        cfg.showFrame = v;
-        saveCfg();
-        applyLayoutAndStyleVars();
-      })
-    );
-    const badgeInp = document.createElement("input");
-    badgeInp.type = "text";
-    badgeInp.className = "sc-search";
-    badgeInp.placeholder = "Свой бейдж / заметка в углу (пусто = скрыто)…";
-    badgeInp.value = cfg.customBadge || "";
-    badgeInp.addEventListener("input", () => {
-      cfg.customBadge = badgeInp.value;
-      saveCfg();
-      applyLayoutAndStyleVars();
-    });
-    secVis.appendChild(badgeInp);
     pHud.appendChild(secVis);
   }
 
@@ -1461,13 +1292,6 @@
         cfg.fastRender = v;
         saveCfg();
         applyLayoutAndStyleVars();
-      })
-    );
-    secWin.appendChild(
-      makeToggle("Поверх всех окон (Always on Top)", cfg.alwaysOnTop, (v) => {
-        cfg.alwaysOnTop = v;
-        saveCfg();
-        applyWindowTweaks();
       })
     );
     secWin.appendChild(
@@ -1561,7 +1385,6 @@
 
   function renderSystemPane(pSys) {
     if (!pSys) return;
-    pSys.innerHTML = "";
     const secSys = document.createElement("div");
     secSys.className = "sc-sec";
     secSys.innerHTML = '<div class="sc-sec-title">Защита, утилиты и профиль</div>';
@@ -1623,55 +1446,18 @@
     utilRow.appendChild(btnUpd);
     secSys.appendChild(utilRow);
 
-    const ta = document.createElement("textarea");
-    ta.className = "sc-textarea";
-    ta.value = JSON.stringify(cfg, null, 2);
-    secSys.appendChild(ta);
-
     const actRow = document.createElement("div");
     actRow.className = "sc-row-btns";
-    const btnCopy = document.createElement("button");
-    btnCopy.type = "button";
-    btnCopy.className = "sc-mini-btn ghost";
-    btnCopy.textContent = "Копировать JSON";
-    btnCopy.addEventListener("click", () => {
-      navigator.clipboard?.writeText(ta.value).catch(() => {});
-      btnCopy.textContent = "Скопировано";
-      setTimeout(() => {
-        btnCopy.textContent = "Копировать JSON";
-      }, 1500);
-    });
-
-    const btnImport = document.createElement("button");
-    btnImport.type = "button";
-    btnImport.className = "sc-mini-btn";
-    btnImport.textContent = "Применить JSON";
-    btnImport.addEventListener("click", () => {
-      try {
-        const parsed = JSON.parse(ta.value);
-        if (parsed && typeof parsed === "object") {
-          cfg = { ...DEFAULTS, ...parsed };
-          saveCfg();
-          applyAll();
-          renderDrawerIfOpen();
-        }
-      } catch {
-      }
-    });
-
     const btnReset = document.createElement("button");
     btnReset.type = "button";
     btnReset.className = "sc-mini-btn danger";
-    btnReset.textContent = "Сброс";
+    btnReset.textContent = "Сбросить настройки";
     btnReset.addEventListener("click", () => {
       cfg = { ...DEFAULTS };
       saveCfg();
       applyAll();
       renderDrawerIfOpen();
     });
-
-    actRow.appendChild(btnCopy);
-    actRow.appendChild(btnImport);
     actRow.appendChild(btnReset);
     secSys.appendChild(actRow);
     pSys.appendChild(secSys);
@@ -1858,16 +1644,12 @@
         "</div>" +
         '<div class="sc-tabs">' +
         '<button type="button" class="sc-tab active" data-tab="wallpapers">Обои</button>' +
-        '<button type="button" class="sc-tab" data-tab="theme">Тема</button>' +
-        '<button type="button" class="sc-tab" data-tab="hud">Экран</button>' +
-        '<button type="button" class="sc-tab" data-tab="tweaks">Твики</button>' +
-        '<button type="button" class="sc-tab" data-tab="system">Профиль</button>' +
+        '<button type="button" class="sc-tab" data-tab="view">Вид</button>' +
+        '<button type="button" class="sc-tab" data-tab="system">Система</button>' +
         "</div>" +
         '<div class="sc-d-body">' +
         '<div class="sc-pane active" data-pane="wallpapers"></div>' +
-        '<div class="sc-pane" data-pane="theme"></div>' +
-        '<div class="sc-pane" data-pane="hud"></div>' +
-        '<div class="sc-pane" data-pane="tweaks"></div>' +
+        '<div class="sc-pane" data-pane="view"></div>' +
         '<div class="sc-pane" data-pane="system"></div>' +
         "</div>";
       document.body.appendChild(drawer);
